@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
@@ -7,86 +7,63 @@
     android:layout_height="match_parent"
     tools:context=".MainActivity">
 
-    <ScrollView
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recycler_view"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+        tools:listitem="@layout/list_view_items"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layout_buttons" />
+    
+    <LinearLayout
+        android:id="@+id/layout_buttons"
+        style="?android:attr/buttonBarStyle"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:background="#FFFFFF"
+        android:elevation="8dp"
+        app:layout_constraintBottom_toBottomOf="parent">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+        <Button
+            android:id="@+id/btn_start_scan"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:text="@string/start"
+            android:textColor="@color/white"
+            android:backgroundTint="#4CAF50" />
 
-            <TextView
-                android:id="@+id/text_bluetooth"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:background="@color/green"
-                android:textAlignment="center"
-                android:text="Bluetooth ON" />
+        <Button
+            android:id="@+id/btn_stop_scan"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="4dp"
+            android:text="@string/stop"
+            android:textColor="@color/white"
+            android:backgroundTint="#F44336" />
 
-            <ListView
-                android:id="@+id/list_paired_devices"
-                android:layout_width="match_parent"
-                android:layout_height="200dp"
-                android:background="#a060a0"
-                android:divider="@color/black"
-                android:dividerHeight="2dp" />
+        <Button
+            android:id="@+id/btn_clear"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:text="@string/clear"
+            android:textColor="@color/white"
+            android:backgroundTint="#2196F3" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textSize="30sp"
-                android:background="#00ff00"
-                android:textAlignment="center"
-                android:text="New devices" />
+    </LinearLayout>
 
-            <ListView
-                android:id="@+id/list_new_devices"
-                android:layout_width="match_parent"
-                android:layout_height="200dp"
-                android:background="#a0a0ff"
-                android:divider="@color/black"
-                android:dividerHeight="2dp" />
 
-            <Button
-                android:id="@+id/scan_devices"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/white"
-                android:text="SCAN DEVICES"
-                android:textSize="35sp"
-                android:backgroundTint="@color/black" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/black"
-                android:textSize="20sp"
-                android:text="My device MAC: "
-                android:background="#a0ffa0"/>
-
-            <Button
-                android:id="@+id/make_visible_my_device"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/white"
-                android:text="VISIBILITY TO OTHER DEVICES"
-                android:textSize="15sp"
-                android:backgroundTint="@color/black" />
-
-            <TextView
-                android:id="@+id/text_log"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/black"
-                android:textSize="20sp"
-                android:text="Log:"
-                android:background="#ffa000" />
-
-        </LinearLayout>
-
-    </ScrollView>
-
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

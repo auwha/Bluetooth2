@@ -6,7 +6,10 @@ import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,50 +28,56 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.bluetooth.adapter.BluetoothDeviceAdapter;
 import com.example.bluetooth.databinding.ActivityMainBinding;
+import com.example.bluetooth.model.DeviceModel;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "Mar";
     ActivityMainBinding b;
-    private BluetoothAdapter bluetoothAdapter;
     private final String[] PERMISSIONS = {
             Manifest.permission.BLUETOOTH,
             Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.BLUETOOTH_SCAN
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_ADMIN,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION
     };
+
+
+//    private BluetoothDeviceViewModel viewModel;
+    private BluetoothDeviceAdapter adapter;
+    private BluetoothAdapter bluetoothAdapter;
+//    private BluetoothConnectionManager bluetoothConnectionManager;
+
+    // Rejestracja callbacku dla wyniku zapytania o włączenie Bluetooth
+    private final ActivityResultLauncher<Intent> enableBluetoothLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    Log.d(TAG, "onActivityResult() called with: result = [" + result + "Użytkownik kliknął zezwól");
+                    Toast.makeText(MainActivity.this, "Włączono Bluetooth", Toast.LENGTH_SHORT).show();
+                } else {
+                    // Użytkownik kliknął "Odmów" - nie uruchamiamy skanowania Bluetooth
+                    Log.d(TAG, "onActivityResult() called with: result = [" + result + "]Użytkownik kliknął odmów");
+                    Toast.makeText(MainActivity.this, "Nie włączono Bluetooth", Toast.LENGTH_SHORT).show();
+                }
+            });
 
     private final ActivityResultLauncher<String> requestPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
                 if (isGranted) {
-                    // Uprawnienie przyznane
+                    Log.d(TAG, "RequestPermission: Uprawnienie przyznano");
                 } else {
-                    // Uprawnienie odrzucone
                     finish();
                 }
             });
 
-    @SuppressLint("MissingPermission")
-    private final ActivityResultLauncher<Intent> enableBluetoothLauncher =
-            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == Activity.RESULT_OK) {
-                    // Użytkownik kliknął "Zezwól" – Bluetooth jest teraz włączony
-                    updateBluetooth();
-                } else {
-                    // Użytkownik odmówił włączenia
-                }
-            });
-
-    private ArrayList<String> listPD;
-
-    private BluetoothDeviceViewModel viewModel;
-    private BluetoothDeviceAdapter adapter;
-    private BluetoothAdapter bluetoothAdapter;
-    private BluetoothConnectionManager bluetoothConnectionManager;
-    private ActivityResultLauncher<Intent> enableBluetoothLauncher;
+    List<DeviceModel> dataset;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,16 +93,78 @@ public class MainActivity extends AppCompatActivity {
         });
 
         BluetoothManager bluetoothManager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+        bluetoothAdapter = bluetoothManager.getAdapter();
 
-        if (bluetoothManager != null) {
-            bluetoothAdapter = bluetoothManager.getAdapter();
+        if (bluetoothAdapter == null) {
+            Log.d(TAG, "onCreate: Urządzenie nie wspiera bluetooth.");
+            return;
         }
 
-//        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-//            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-//                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 0);
-//            }
-//        }
+        if (!bluetoothAdapter.isEnabled()) {
+            Intent intent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
+            enableBluetoothLauncher.launch(intent);
+        }
+
+        // nie dziala
+        for (String permission : PERMISSIONS) {
+            if (ActivityCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionLauncher.launch(permission);
+            }
+        }
+
+
+        dataset = new ArrayList<>();
+
+        Set<BluetoothDevice> pairedDevices = bluetoothAdapter.getBondedDevices();
+
+        if (!pairedDevices.isEmpty()) {
+            // There are paired devices. Get the name and address of each paired device.
+            for (BluetoothDevice device : pairedDevices) {
+                DeviceModel model = new DeviceModel(
+                        device.getName(),
+                        device.getAddress(),
+                        R.drawable.android
+                );
+                dataset.add(model);
+            }
+        }
+
+        // Register for broadcasts when a device is discovered.
+        IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_FOUND);
+        registerReceiver(receiver, filter);
+
+        adapter = new BluetoothDeviceAdapter(this, dataset);
+        b.recyclerView.setAdapter(adapter);
+
+    }
+
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                // Discovery has found a device. Get the BluetoothDevice
+                // object and its info from the Intent.
+                BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                String deviceName = device.getName();
+                String deviceHardwareAddress = device.getAddress(); // MAC address
+                dataset.add(new DeviceModel(
+                        deviceName,
+                        deviceHardwareAddress,
+                        R.drawable.android
+                ));
+            }
+        }
+    };
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+
+        // Don't forget to unregister the ACTION_FOUND receiver.
+        unregisterReceiver(receiver);
+    }
+
 //
 //        ListView listViewPairedDevices = b.listPairedDevices;
 //
@@ -111,7 +182,6 @@ public class MainActivity extends AppCompatActivity {
 //        bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
 //
 //        updateBluetooth();
-    }
 
 //    private void listAllPairedDevices() {
 //
