@@ -19,10 +19,16 @@ import java.util.List;
 public class BluetoothDeviceAdapter extends RecyclerView.Adapter<BluetoothDeviceAdapter.DeviceViewHolder> {
     Context context;
     List<DeviceModel> dataset;
+    private OnItemClickListener listener;
 
-    public BluetoothDeviceAdapter(Context context, List<DeviceModel> dataset) {
+    public interface OnItemClickListener {
+        void onItemClick(DeviceModel device);
+    }
+
+    public BluetoothDeviceAdapter(Context context, List<DeviceModel> dataset, OnItemClickListener listener) {
         this.context = context;
         this.dataset = dataset;
+        this.listener = listener;
     }
 
     @NonNull
