@@ -4,36 +4,32 @@ public class DeviceModel {
     String name;
     String address;
     int imageId;
-
-    public DeviceModel() {}
+    boolean isConnected;
 
     public DeviceModel(String name, String address, int imageId) {
         this.name = name;
         this.address = address;
         this.imageId = imageId;
+        this.isConnected = false;
     }
 
     public String getName() {
         return name;
     }
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
     public String getAddress() {
         return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
     }
 
     public int getImageId() {
         return imageId;
     }
 
-    public void setImageId(int imageId) {
-        this.imageId = imageId;
+    public boolean isConnected() {
+        return isConnected;
+    }
+
+    public void setConnected(boolean connected) {
+        isConnected = connected;
     }
 }
