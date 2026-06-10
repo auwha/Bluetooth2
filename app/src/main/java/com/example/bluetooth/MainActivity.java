@@ -73,6 +73,8 @@ public class MainActivity extends AppCompatActivity {
             adapter.clearDevices();
             loadPairedDevices();
             bluetoothConnectionManager.startScan();
+            checkConnectedDevices();
+            Toast.makeText(MainActivity.this, "Szukanie urządzeń...", Toast.LENGTH_SHORT).show();
         }
         else {
             bluetoothConnectionManager.stopScan();
@@ -128,17 +130,17 @@ public class MainActivity extends AppCompatActivity {
         }
 
         bluetoothConnectionManager = new BluetoothConnectionManager(this, new BluetoothBroadcastReceiver.OnBluetoothEventListener() {
-            @Override public void onDeviceFound(BluetoothDevice d) {
-                updateOrAddDevice(d, false);
+            @Override public void onDeviceFound(BluetoothDevice device) {
+                addDevice(device);
             }
-            @Override public void onBondStateChanged(BluetoothDevice d, int s) {
-                if (s == BluetoothDevice.BOND_BONDED) {
-                    connectToDevice(d);
+            @Override public void onBondStateChanged(BluetoothDevice device, int bondState) {
+                if (bondState == BluetoothDevice.BOND_BONDED) {
+                    connectToDevice(device);
                     Toast.makeText(MainActivity.this, "Urządzenie sparowane. Łączenie z urządzeniem...", Toast.LENGTH_SHORT).show();
                 }
             }
-            @Override public void onConnectionStateChanged(BluetoothDevice d, boolean c) {
-                updateDeviceStatus(d.getAddress(), c);
+            @Override public void onConnectionStateChanged(BluetoothDevice device, boolean connected) {
+                updateDeviceStatus(device.getAddress(), connected);
             }
             @Override public void onDiscoveryFinished() {
                 runOnUiThread(() -> {
@@ -162,6 +164,13 @@ public class MainActivity extends AppCompatActivity {
         }, BluetoothProfile.A2DP);
     }
 
+    private void checkConnectedDevices() {
+        if (bluetoothA2dpProfile == null || ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
+
+        for (BluetoothDevice device : bluetoothA2dpProfile.getConnectedDevices())
+            updateDeviceStatus(device.getAddress(), true);
+    }
+
     private void startBluetooth() {
         List<String> missing = new ArrayList<>();
         for (String p : PERMISSIONS)
@@ -176,13 +185,12 @@ public class MainActivity extends AppCompatActivity {
             loadPairedDevices();
     }
 
-    private void updateOrAddDevice(BluetoothDevice device, boolean connected) {
+    private void addDevice(BluetoothDevice device) {
         runOnUiThread(() -> {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
 
             String name = device.getName() != null ? device.getName() : "Nieznane";
             DeviceModel model = new DeviceModel(name, device.getAddress(), DeviceTypeMapper.getIconForDevice(this, device));
-            model.setConnected(connected);
             adapter.addDevice(model);
         });
     }
@@ -193,16 +201,7 @@ public class MainActivity extends AppCompatActivity {
         Set<BluetoothDevice> paired = bluetoothAdapter.getBondedDevices();
         if (paired != null)
             for (BluetoothDevice device : paired)
-                updateOrAddDevice(device, false);
-
-        checkConnectedDevices();
-    }
-
-    private void checkConnectedDevices() {
-        if (bluetoothA2dpProfile == null || ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
-
-        for (BluetoothDevice device : bluetoothA2dpProfile.getConnectedDevices())
-            updateDeviceStatus(device.getAddress(), true);
+                addDevice(device);
     }
 
     private void updateDeviceStatus(String address, boolean connected) {
@@ -213,7 +212,7 @@ public class MainActivity extends AppCompatActivity {
                 if (model.getAddress().equals(address)) {
                     model.setConnected(connected);
                     adapter.notifyItemChanged(i);
-                    
+
                     if (connected) {
                         Toast.makeText(MainActivity.this, "Połączono z "+model.getName(), Toast.LENGTH_SHORT).show();
                     } else {

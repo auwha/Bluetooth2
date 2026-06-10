@@ -57,7 +57,7 @@ public class BluetoothDeviceAdapter extends RecyclerView.Adapter<BluetoothDevice
     public void onBindViewHolder(@NonNull DeviceViewHolder holder, int position) {
         DeviceModel model = dataset.get(position);
         holder.imageView.setImageResource(model.getImageId());
-        holder.nameTextView.setText(model.getName() != null ? model.getName() : "Nieznane urządzenie");
+        holder.nameTextView.setText(model.getName());
         holder.addressTextView.setText(model.getAddress());
 
         if (model.isConnected()) {
