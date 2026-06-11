@@ -14,7 +14,6 @@ public class BluetoothBroadcastReceiver extends BroadcastReceiver {
         void onDeviceFound(BluetoothDevice device);
         void onBondStateChanged(BluetoothDevice device, int bondState);
         void onConnectionStateChanged(BluetoothDevice device, boolean connected);
-        void onDiscoveryFinished();
     }
 
     public BluetoothBroadcastReceiver(OnBluetoothEventListener listener) {
@@ -25,11 +24,6 @@ public class BluetoothBroadcastReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (action == null || listener == null) return;
-
-        if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
-            listener.onDiscoveryFinished();
-            return;
-        }
 
         BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
         if (device == null) return;

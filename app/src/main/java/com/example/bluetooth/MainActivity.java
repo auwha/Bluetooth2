@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothSocket;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -30,6 +31,7 @@ import com.example.bluetooth.bluetooth.DeviceTypeMapper;
 import com.example.bluetooth.databinding.ActivityMainBinding;
 import com.example.bluetooth.model.DeviceModel;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,7 @@ import java.util.Set;
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class MainActivity extends AppCompatActivity {
 
-    private static final String TAG = "Mar";
+    public static final String TAG = "Mar";
     private ActivityMainBinding b;
     private final String[] PERMISSIONS = {
             Manifest.permission.BLUETOOTH_CONNECT,
@@ -54,8 +56,12 @@ public class MainActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<Intent> enableBluetoothLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == RESULT_OK)
+                if (result.getResultCode() == RESULT_OK) {
+                    Log.d(TAG, "Bluetooth wlaczony");
                     loadPairedDevices();
+                } else {
+                    Log.d(TAG, "Nie mozna wlaczyc bluetooth");
+                }
             });
 
     private final ActivityResultLauncher<String[]> requestPermissionLauncher =
@@ -66,21 +72,25 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, "Brak wymaganych uprawnień", Toast.LENGTH_SHORT).show();
             });
 
-    private void toggleScan(boolean start) {
+    private void stopScanning() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) return;
 
-        if (start) {
-            adapter.clearDevices();
-            loadPairedDevices();
-            bluetoothConnectionManager.startScan();
-            checkConnectedDevices();
-            Toast.makeText(MainActivity.this, "Szukanie urządzeń...", Toast.LENGTH_SHORT).show();
-        }
-        else {
-            bluetoothConnectionManager.stopScan();
-        }
-        b.btnStartScan.setEnabled(!start);
-        b.btnStopScan.setEnabled(start);
+        bluetoothConnectionManager.stopScan();
+        b.btnStartScan.setEnabled(true);
+        b.btnStopScan.setEnabled(false);
+    }
+
+    private void startScanning() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) return;
+
+        adapter.clearDevices();
+        loadPairedDevices();
+        bluetoothConnectionManager.startScan();
+        checkConnectedDevices();
+        Toast.makeText(MainActivity.this, "Szukanie urządzeń...", Toast.LENGTH_SHORT).show();
+
+        b.btnStartScan.setEnabled(false);
+        b.btnStopScan.setEnabled(true);
     }
 
     @Override
@@ -96,7 +106,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         adapter = new BluetoothDeviceAdapter(this, dataset, model -> {
-            toggleScan(false);
+            stopScanning();
 
             BluetoothDevice device = bluetoothAdapter.getRemoteDevice(model.getAddress());
 
@@ -112,41 +122,61 @@ public class MainActivity extends AppCompatActivity {
         });
 
         b.recyclerView.setAdapter(adapter);
-        b.btnStartScan.setOnClickListener(v -> toggleScan(true));
-        b.btnStopScan.setOnClickListener(v -> toggleScan(false));
-        b.btnClear.setOnClickListener(v -> adapter.clearDevices());
+        b.btnStartScan.setOnClickListener(v -> startScanning());
+        b.btnStopScan.setOnClickListener(v -> stopScanning());
+        b.btnClear.setOnClickListener(v -> {
+            stopScanning();
+            adapter.clearDevices();
+        });
 
         initBluetooth();
         startBluetooth();
     }
 
+    private void startBluetooth() {
+        List<String> missing = new ArrayList<>();
+        for (String p : PERMISSIONS)
+            if (ActivityCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED)
+                missing.add(p);
+
+        if (!missing.isEmpty())
+            requestPermissionLauncher.launch(missing.toArray(new String[0]));
+        else if (!bluetoothAdapter.isEnabled())
+            enableBluetoothLauncher.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+        else
+            loadPairedDevices();
+    }
+
     private void initBluetooth() {
-        BluetoothManager m = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
-        bluetoothAdapter = (m != null) ? m.getAdapter() : null;
+        BluetoothManager manager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+        bluetoothAdapter = (manager != null) ? manager.getAdapter() : null;
         if (bluetoothAdapter == null) {
             Toast.makeText(MainActivity.this, "Bluetooth nie jest wspierany", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
 
-        bluetoothConnectionManager = new BluetoothConnectionManager(this, new BluetoothBroadcastReceiver.OnBluetoothEventListener() {
+        bluetoothConnectionManager = new BluetoothConnectionManager(this,
+                new BluetoothBroadcastReceiver.OnBluetoothEventListener() {
             @Override public void onDeviceFound(BluetoothDevice device) {
-                addDevice(device);
+                newDevice(device);
             }
             @Override public void onBondStateChanged(BluetoothDevice device, int bondState) {
-                if (bondState == BluetoothDevice.BOND_BONDED) {
-                    connectToDevice(device);
-                    Toast.makeText(MainActivity.this, "Urządzenie sparowane. Łączenie z urządzeniem...", Toast.LENGTH_SHORT).show();
+                if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
+
+                if (bondState == BluetoothDevice.BOND_BONDING) {
+                    Toast.makeText(MainActivity.this, "Parowanie z urządzeniem "+device.getName(), Toast.LENGTH_SHORT).show();
                 }
             }
             @Override public void onConnectionStateChanged(BluetoothDevice device, boolean connected) {
+                if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
+
                 updateDeviceStatus(device.getAddress(), connected);
-            }
-            @Override public void onDiscoveryFinished() {
-                runOnUiThread(() -> {
-                    b.btnStartScan.setEnabled(true);
-                    b.btnStopScan.setEnabled(false);
-                });
+                if (connected) {
+                    Toast.makeText(MainActivity.this, "Połączono z "+device.getName(), Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Rozłączono z "+device.getName(), Toast.LENGTH_SHORT).show();
+                }
             }
         });
 
@@ -171,21 +201,7 @@ public class MainActivity extends AppCompatActivity {
             updateDeviceStatus(device.getAddress(), true);
     }
 
-    private void startBluetooth() {
-        List<String> missing = new ArrayList<>();
-        for (String p : PERMISSIONS)
-            if (ActivityCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED)
-                missing.add(p);
-
-        if (!missing.isEmpty())
-            requestPermissionLauncher.launch(missing.toArray(new String[0]));
-        else if (!bluetoothAdapter.isEnabled())
-            enableBluetoothLauncher.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
-        else
-            loadPairedDevices();
-    }
-
-    private void addDevice(BluetoothDevice device) {
+    private void newDevice(BluetoothDevice device) {
         runOnUiThread(() -> {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
 
@@ -201,7 +217,7 @@ public class MainActivity extends AppCompatActivity {
         Set<BluetoothDevice> paired = bluetoothAdapter.getBondedDevices();
         if (paired != null)
             for (BluetoothDevice device : paired)
-                addDevice(device);
+                newDevice(device);
     }
 
     private void updateDeviceStatus(String address, boolean connected) {
@@ -212,12 +228,6 @@ public class MainActivity extends AppCompatActivity {
                 if (model.getAddress().equals(address)) {
                     model.setConnected(connected);
                     adapter.notifyItemChanged(i);
-
-                    if (connected) {
-                        Toast.makeText(MainActivity.this, "Połączono z "+model.getName(), Toast.LENGTH_SHORT).show();
-                    } else {
-                        Toast.makeText(MainActivity.this, "Rozłączono z "+model.getName(), Toast.LENGTH_SHORT).show();
-                    }
                     break;
                 }
             }
